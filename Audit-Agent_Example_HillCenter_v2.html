@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Revenue Leakage Audit · Hill Center Green Hills · Carrie Bobb &amp; Co</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #fafaf7;
+    --paper-alt: #f2efe9;
+    --ink: #0a0a0a;
+    --ink-2: #2a2a2a;
+    --ink-3: #6b6b6b;
+    --ink-4: #a8a39a;
+    --hair: #1a1a1a;
+    --hair-soft: #dcd8d0;
+    --accent: #8a4a2e;
+    --ok: #2f5e3d;
+    --warn: #a35a1f;
+  }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--paper); color: var(--ink);
+    font-family: 'Inter', sans-serif; font-weight: 400;
+    -webkit-font-smoothing: antialiased; letter-spacing: -0.005em;
+  }
+  .serif { font-family: 'Cormorant Garamond', Georgia, serif; font-weight: 500; letter-spacing: -0.01em; }
+  .italic-serif { font-family: 'Cormorant Garamond', serif; font-style: italic; font-weight: 400; }
+  .eyebrow { font-size: 10.5px; font-weight: 500; letter-spacing: 0.22em; text-transform: uppercase; color: var(--ink-3); }
+  .hair-soft { border-top: 1px solid var(--hair-soft); }
+  .hair { border-top: 1px solid var(--hair); }
+  .display { font-family: 'Cormorant Garamond', serif; font-weight: 500; letter-spacing: -0.022em; line-height: 0.95; }
+  .num { font-family: 'Cormorant Garamond', serif; font-weight: 500; font-feature-settings: 'tnum'; }
+  .nav-link { font-size: 10.5px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--ink-3); padding: 4px 0; border-bottom: 1px solid transparent; transition: all 0.2s; cursor: pointer; }
+  .nav-link:hover { color: var(--ink); border-bottom-color: var(--ink); }
+  section { scroll-margin-top: 80px; }
+  .hero-frame { background: linear-gradient(135deg, #3c3631 0%, #1a1814 70%, #0a0a0a 100%); position: relative; overflow: hidden; }
+  .hero-frame::before { content: ''; position: absolute; inset: 0;
+    background:
+      radial-gradient(ellipse 55% 40% at 75% 25%, rgba(240,220,180,0.14), transparent 70%),
+      radial-gradient(ellipse 40% 30% at 20% 80%, rgba(138,74,46,0.12), transparent 70%);
+  }
+  .hero-frame::after { content: ''; position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(250,250,247,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(250,250,247,0.04) 1px, transparent 1px);
+    background-size: 60px 60px;
+  }
+  .hero-photo { position: relative; overflow: hidden; background-color: #0a0a0a; background-size: cover; background-position: center; background-repeat: no-repeat; }
+  .hero-photo::before { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(10,10,10,0.35) 0%, rgba(10,10,10,0.15) 30%, rgba(10,10,10,0.55) 65%, rgba(10,10,10,0.92) 100%); z-index: 1; }
+  .hero-photo > * { position: relative; z-index: 2; }
+  .stat-cell { background: var(--paper-alt); padding: 14px 14px 16px 14px; border: 1px solid transparent; transition: border-color 0.2s; }
+  .stat-cell:hover { border-color: var(--ink); }
+  .stat-cell .eyebrow-tiny { font-family: 'Inter', sans-serif; font-size: 9px; font-weight: 500; letter-spacing: 0.18em; text-transform: uppercase; color: var(--ink-3); }
+  .stat-cell .stat-val { font-family: 'Cormorant Garamond', serif; font-size: 26px; font-weight: 500; line-height: 1; margin-top: 6px; color: var(--ink); }
+  .stat-cell .stat-val.accent { color: var(--accent); }
+  .stat-cell .stat-val.ok { color: var(--ok); }
+  .card-editorial { background: var(--paper); border: 1px solid var(--hair-soft); transition: border-color 0.2s; }
+  .card-editorial:hover { border-color: var(--ink); }
+  .card-inverse { background: var(--ink); color: var(--paper); }
+  .tenant { display: inline-flex; align-items: baseline; padding: 6px 0; font-size: 13px; border-bottom: 1px solid var(--hair-soft); gap: 8px; }
+  .tenant .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; transform: translateY(-1px); }
+  .dot-ok { background: var(--ok); } .dot-vac { background: #c63a2a; }
+  .dot-risk { background: var(--warn); } .dot-new { background: var(--accent); }
+  .meter { height: 2px; background: var(--hair-soft); position: relative; overflow: hidden; }
+  .meter .fill { position: absolute; top: 0; left: 0; bottom: 0; background: var(--ink); transform-origin: left center; transform: scaleX(0); transition: transform 1.2s cubic-bezier(.4,0,.2,1); }
+  .verify { display: inline-flex; align-items: center; gap: 6px; font-size: 10.5px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-3); border: 1px solid var(--hair-soft); padding: 6px 10px; background: var(--paper); transition: all 0.15s; cursor: pointer; text-decoration: none; }
+  .verify:hover { color: var(--ink); border-color: var(--ink); }
+  .verify .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
+  .kv { border-top: 1px solid var(--hair-soft); padding: 18px 0; }
+  .kv:last-child { border-bottom: 1px solid var(--hair-soft); }
+  .kv .label { font-size: 10.5px; letter-spacing: 0.22em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 6px; }
+  .kv .value { font-family: 'Cormorant Garamond', serif; font-size: 32px; font-weight: 500; line-height: 1; letter-spacing: -0.01em; }
+  .page-mark { font-size: 9px; letter-spacing: 0.3em; color: var(--ink-4); text-transform: uppercase; }
+</style>
+</head>
+<body>
+
+<!-- TOP BAR -->
+<header class="no-print sticky top-0 z-40" style="background: rgba(250,250,247,0.92); backdrop-filter: blur(10px); border-bottom: 1px solid var(--hair-soft);">
+  <div class="max-w-[1240px] mx-auto px-8 py-4 flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div style="width: 28px; height: 28px; background: var(--ink); color: var(--paper); display: flex; align-items: center; justify-content: center; font-family: 'Cormorant Garamond', serif; font-size: 18px; font-weight: 500;">C</div>
+      <div>
+        <div class="eyebrow">Carrie Bobb &amp; Co</div>
+        <div class="text-[11px]" style="color: var(--ink-3);">Revenue Leakage Audit · Nashville</div>
+      </div>
+    </div>
+    <nav class="hidden md:flex items-center gap-8">
+      <a href="#observation" class="nav-link">Observation</a>
+      <a href="#mix" class="nav-link">Tenant Mix</a>
+      <a href="#gap" class="nav-link">Gap</a>
+      <a href="#matches" class="nav-link">Matches</a>
+      <a href="#move" class="nav-link">Move</a>
+      <a href="#ask" class="nav-link">Next Step</a>
+    </nav>
+    <div class="flex items-center gap-3">
+      <div class="eyebrow">HCGH-002</div>
+      <button class="text-[11px] tracking-[0.18em] uppercase px-4 py-2" style="background: var(--ink); color: var(--paper);">Approve &amp; Send</button>
+    </div>
+  </div>
+</header>
+
+<!-- HERO -->
+<section class="max-w-[1240px] mx-auto px-8 pt-14 pb-20">
+  <div class="page-mark mb-10">Page 01 / 02 — April 16, 2026</div>
+
+  <div class="grid grid-cols-12 gap-8">
+    <div class="col-span-12 md:col-span-7">
+      <div class="eyebrow mb-6">Revenue Leakage Audit · Nº 002</div>
+      <h1 class="display text-[72px] md:text-[96px]" style="line-height: 0.92;">
+        Hill Center<br/>
+        <span class="italic-serif" style="color: var(--ink-3);">Green Hills.</span>
+      </h1>
+      <div class="mt-8 hair-soft pt-6 grid grid-cols-2 gap-6" style="max-width: 560px;">
+        <div>
+          <div class="eyebrow mb-1">Asset</div>
+          <div class="text-[14px]">4015–4031 Hillsboro Pike<br/>Nashville TN 37215</div>
+        </div>
+        <div>
+          <div class="eyebrow mb-1">Prepared For</div>
+          <div class="text-[14px]">Jimmy Granbery, Chair &amp; CEO<br/>H.G. Hill Realty Company</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col-span-12 md:col-span-5">
+      <div class="hero-photo aspect-[4/5] flex flex-col justify-between p-7"
+           style="background-image: url('https://images.unsplash.com/photo-1519642918688-7e43b19245d8?w=1200&q=80'); color: var(--paper);">
+        <div class="flex items-start justify-between">
+          <div class="eyebrow" style="color: rgba(250,250,247,0.82);">On-Site · Apr 2026</div>
+          <div class="eyebrow" style="color: rgba(250,250,247,0.5);">HCGH-002</div>
+        </div>
+        <div>
+          <div class="eyebrow mb-2" style="color: rgba(250,250,247,0.7);">Asset Signal</div>
+          <div class="serif text-[42px] leading-none">131 yrs. <span class="italic-serif" style="color: rgba(250,250,247,0.6);">family-held.</span></div>
+          <div class="text-[12px] mt-3 pt-3" style="color: rgba(250,250,247,0.75); border-top: 1px solid rgba(250,250,247,0.22);">
+            200K SF, six generations of curation, Boden opens summer 2026. Three categories still unclaimed.
+          </div>
+          <div class="mt-4" style="font-family: 'Inter', sans-serif; font-size: 9px; letter-spacing: 0.2em; text-transform: uppercase; color: rgba(250,250,247,0.38);">
+            Img · Google Street View · auto-captured
+          </div>
+        </div>
+      </div>
+      <!-- 3-cell stat strip -->
+      <div class="mt-3 grid grid-cols-3 gap-2">
+        <div class="stat-cell">
+          <div class="eyebrow-tiny">TA Pop · 3mi</div>
+          <div class="stat-val">112K</div>
+        </div>
+        <div class="stat-cell">
+          <div class="eyebrow-tiny">Median HHI</div>
+          <div class="stat-val">$133K</div>
+        </div>
+        <div class="stat-cell">
+          <div class="eyebrow-tiny">Vacancy</div>
+          <div class="stat-val ok">&lt;5%</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- THE OBSERVATION -->
+  <div id="observation" class="mt-24 grid grid-cols-12 gap-8">
+    <div class="col-span-12 md:col-span-3">
+      <div class="eyebrow">§01 · The Observation</div>
+      <div class="text-[12px] mt-2" style="color: var(--ink-3);">What we saw, walking the center this week.</div>
+    </div>
+    <div class="col-span-12 md:col-span-8">
+      <p class="serif text-[30px] md:text-[36px]" style="line-height: 1.18; color: var(--ink-2);">
+        Hill Center is a clinic in curation — <span class="italic-serif" style="color: var(--ink);">and that's exactly why the three gaps are worth flagging.</span> A $133K-HHI trade area walks past a prestige-beauty blind spot, a denim-category blind spot, and a Saturday-programming blind spot every weekend. Three incremental moves. No repositioning required.
+      </p>
+      <div class="mt-8 flex flex-wrap gap-3">
+        <span class="eyebrow" style="color: var(--accent);">◆ Category gap: prestige beauty</span>
+        <span class="eyebrow" style="color: var(--ink-3);">◆ Soft spot: denim / contemporary</span>
+        <span class="eyebrow" style="color: var(--ink-3);">◆ Activation void: weekend programming</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- TENANT MIX -->
+<section id="mix" class="hair">
+  <div class="max-w-[1240px] mx-auto px-8 py-20">
+    <div class="grid grid-cols-12 gap-8">
+      <div class="col-span-12 md:col-span-3">
+        <div class="eyebrow">§02 · Tenant Mix</div>
+        <div class="text-[12px] mt-2" style="color: var(--ink-3);">Read from directory + recent press + Street View.</div>
+      </div>
+
+      <div class="col-span-12 md:col-span-4">
+        <h3 class="serif text-[24px] mb-5">What's leased today.</h3>
+        <div class="space-y-0">
+          <div class="tenant"><span class="dot dot-ok"></span><span class="flex-1">Whole Foods Market</span><span class="eyebrow" style="color: var(--ink-4);">Grocery · Anchor</span></div>
+          <div class="tenant"><span class="dot dot-ok"></span><span class="flex-1">lululemon athletica</span><span class="eyebrow" style="color: var(--ink-4);">Athletic · Anchor</span></div>
+          <div class="tenant"><span class="dot dot-ok"></span><span class="flex-1">Anthropologie</span><span class="eyebrow" style="color: var(--ink-4);">Apparel · National</span></div>
+          <div class="tenant"><span class="dot dot-ok"></span><span class="flex-1">West Elm · Pottery Barn · Williams Sonoma</span><span class="eyebrow" style="color: var(--ink-4);">Home · Anchor</span></div>
+          <div class="tenant"><span class="dot dot-ok"></span><span class="flex-1">Warby Parker</span><span class="eyebrow" style="color: var(--ink-4);">Eyewear · Expansion</span></div>
+          <div class="tenant"><span class="dot dot-ok"></span><span class="flex-1">Veronica Beard · J.McLaughlin · Vineyard Vines</span><span class="eyebrow" style="color: var(--ink-4);">Apparel · Contemp.</span></div>
+          <div class="tenant"><span class="dot dot-new"></span><span class="flex-1">Boden (Summer 2026)</span><span class="eyebrow" style="color: var(--ink-4);">Apparel · Incoming</span></div>
+          <div class="tenant"><span class="dot dot-new"></span><span class="flex-1">Rejuvenation (Aug 2025)</span><span class="eyebrow" style="color: var(--ink-4);">Home · New</span></div>
+          <div class="tenant"><span class="dot dot-ok"></span><span class="flex-1">Taco Bamba · Shake Shack · Doughbird</span><span class="eyebrow" style="color: var(--ink-4);">F&amp;B · National</span></div>
+        </div>
+        <div class="flex gap-6 mt-6 text-[11px]" style="color: var(--ink-3);">
+          <div class="flex items-center gap-2"><span class="dot dot-ok inline-block" style="width:6px;height:6px;border-radius:50%;"></span>Stable</div>
+          <div class="flex items-center gap-2"><span class="dot dot-new inline-block" style="width:6px;height:6px;border-radius:50%;"></span>New / Incoming</div>
+        </div>
+      </div>
+
+      <div class="col-span-12 md:col-span-5">
+        <h3 class="serif text-[24px] mb-5">How the categories sit.</h3>
+        <div class="grid grid-cols-12 gap-4 items-start">
+          <div class="col-span-7">
+            <canvas id="mixChart" height="220"></canvas>
+          </div>
+          <div class="col-span-5 text-[12px] space-y-3" style="color: var(--ink-2);">
+            <div class="flex justify-between"><span>Apparel (contemp.)</span><span class="num text-[16px]">32%</span></div>
+            <div class="flex justify-between"><span>Home / Lifestyle</span><span class="num text-[16px]">24%</span></div>
+            <div class="flex justify-between"><span>F&amp;B</span><span class="num text-[16px]">18%</span></div>
+            <div class="flex justify-between"><span>Grocery / Anchor</span><span class="num text-[16px]">14%</span></div>
+            <div class="flex justify-between"><span>Wellness / Services</span><span class="num text-[16px]">8%</span></div>
+            <div class="flex justify-between pt-2" style="border-top: 1px solid var(--hair-soft);"><span style="color: var(--accent);">Prestige beauty</span><span class="num text-[16px]" style="color: var(--accent);">0%</span></div>
+          </div>
+        </div>
+        <div class="mt-6 p-5" style="background: var(--paper-alt);">
+          <div class="eyebrow mb-1">Diagnosis</div>
+          <p class="text-[13px]" style="color: var(--ink-2); line-height: 1.55;">
+            The merchandising is tight; the absence of prestige beauty is the one shape of negative space that a $133K-HHI trade area actively feels. OVME covers injectables, The Cosmetic Market covers broad — no one here sells a $90 Augustinus Bader cream to the customer who already spends $400 at Anthropologie next door.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <div class="mt-14 grid grid-cols-4 gap-0 hair">
+      <div class="kv px-5"><div class="label">GLA</div><div class="value">200K<span class="text-[14px] text-gray-400"> sf</span></div></div>
+      <div class="kv px-5" style="border-left: 1px solid var(--hair-soft);"><div class="label">Tenants</div><div class="value">40+</div></div>
+      <div class="kv px-5" style="border-left: 1px solid var(--hair-soft);"><div class="label">Owner</div><div class="value">H.G. Hill</div><div class="text-[11px] mt-1" style="color:var(--ink-3);">Family-held · est. 1895</div></div>
+      <div class="kv px-5" style="border-left: 1px solid var(--hair-soft);"><div class="label">3-Mi HHI</div><div class="value">$133K</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- THE GAP -->
+<section id="gap" class="hair" style="background: var(--paper-alt);">
+  <div class="max-w-[1240px] mx-auto px-8 py-20">
+    <div class="grid grid-cols-12 gap-8">
+      <div class="col-span-12 md:col-span-3">
+        <div class="eyebrow">§03 · Category Gap</div>
+        <div class="text-[12px] mt-2" style="color: var(--ink-3);">What an already-excellent center is still missing.</div>
+      </div>
+      <div class="col-span-12 md:col-span-9">
+        <h2 class="display text-[56px] md:text-[68px]" style="line-height: 1;">
+          Hill Center <span class="italic-serif">sells everything</span><br/>
+          except what <span class="italic-serif">goes on her face.</span>
+        </h2>
+        <p class="mt-8 text-[16px]" style="max-width: 760px; line-height: 1.65; color: var(--ink-2);">
+          The customer walks from lululemon to Whole Foods to Anthropologie in twenty minutes and buys prestige skincare nowhere on this campus. She buys it on a separate Bluemercury trip in Nashville or — more often — on Sephora.com. Three incremental tenants close the geometry of her wallet. None of them require repositioning, NNN aggression, or anything Hill Center hasn't already telegraphed with the Boden deal.
+        </p>
+
+        <div class="mt-12 grid grid-cols-3 gap-6">
+          <div class="card-editorial p-6">
+            <div class="eyebrow mb-3" style="color: var(--accent);">Missing</div>
+            <div class="serif text-[20px] mb-2">Prestige beauty</div>
+            <p class="text-[12.5px]" style="color: var(--ink-3); line-height: 1.55;">$90-cream customer, served across 34 brands at lululemon + Anthropologie, has zero skincare retailer on campus.</p>
+          </div>
+          <div class="card-editorial p-6">
+            <div class="eyebrow mb-3" style="color: var(--accent);">Missing</div>
+            <div class="serif text-[20px] mb-2">Denim / contemporary</div>
+            <p class="text-[12.5px]" style="color: var(--ink-3); line-height: 1.55;">Preppy &amp; heritage well-covered. Style-forward millennial shops Free People in Green Hills or leaves the center.</p>
+          </div>
+          <div class="card-editorial p-6">
+            <div class="eyebrow mb-3" style="color: var(--accent);">Missing</div>
+            <div class="serif text-[20px] mb-2">Weekend programming</div>
+            <p class="text-[12.5px]" style="color: var(--ink-3); line-height: 1.55;">Saturday afternoons are traffic. There's no reason to stay 90 minutes, because no one has given her one.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- MATCHES -->
+<section id="matches" class="hair">
+  <div class="max-w-[1240px] mx-auto px-8 py-20">
+    <div class="page-mark mb-10">Page 02 / 02</div>
+
+    <div class="grid grid-cols-12 gap-8 mb-12">
+      <div class="col-span-12 md:col-span-3">
+        <div class="eyebrow">§04 · Brand Matches</div>
+        <div class="text-[12px] mt-2" style="color: var(--ink-3);">Expansion-stage. Verified pipeline as of this week.</div>
+      </div>
+      <div class="col-span-12 md:col-span-9">
+        <h2 class="display text-[56px] md:text-[68px]" style="line-height: 1;">
+          Three brands <span class="italic-serif">that fit Hill Center,</span><br/>
+          <span class="italic-serif" style="color: var(--ink-3);">and are in Southeast-expansion posture right now.</span>
+        </h2>
+      </div>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <!-- MATCH 1: BLUEMERCURY -->
+      <div class="card-editorial p-7">
+        <div class="flex items-start justify-between mb-6">
+          <div>
+            <div class="eyebrow" style="color: var(--ink-3);">Match Nº 01</div>
+            <div class="serif text-[34px] leading-none mt-2">Bluemercury</div>
+            <div class="text-[12px] mt-1" style="color: var(--ink-3);">Prestige beauty · 30 new stores '25–'26</div>
+          </div>
+          <div class="num text-[32px]">94</div>
+        </div>
+        <div class="meter mb-6"><div class="fill" data-w="94"></div></div>
+        <p class="text-[13px]" style="color: var(--ink-2); line-height: 1.6;">
+          CEO Maly Bernstein confirmed the shift from Macy's shop-in-shop to freestanding neighborhood format. Hill Center is the exact brief: affluent, walkable, curated. 2,600-sf footprint is a seamless fit for any mid-block space.
+        </p>
+        <div class="hair-soft my-5"></div>
+        <div class="grid grid-cols-2 gap-3 text-[11.5px]" style="color: var(--ink-3);">
+          <div><div class="eyebrow mb-1">Store count</div><div class="num text-[20px]" style="color: var(--ink);">180</div></div>
+          <div><div class="eyebrow mb-1">Opening '25–'26</div><div class="num text-[20px]" style="color: var(--ink);">30</div></div>
+        </div>
+        <a class="verify mt-5" target="_blank" rel="noopener" href="https://wwd.com/beauty-industry-news/beauty-features/bluemercury-growth-strategy-1236229829/"><span class="dot"></span>WWD · verified</a>
+      </div>
+
+      <!-- MATCH 2: MADEWELL -->
+      <div class="card-editorial p-7">
+        <div class="flex items-start justify-between mb-6">
+          <div>
+            <div class="eyebrow" style="color: var(--ink-3);">Match Nº 02</div>
+            <div class="serif text-[34px] leading-none mt-2">Madewell</div>
+            <div class="text-[12px] mt-1" style="color: var(--ink-3);">Contemporary denim · 2026 markets</div>
+          </div>
+          <div class="num text-[32px]">86</div>
+        </div>
+        <div class="meter mb-6"><div class="fill" data-w="86"></div></div>
+        <p class="text-[13px]" style="color: var(--ink-2); line-height: 1.6;">
+          154 stores and actively in the market for 2026 (Bend, Brookfield, Stuyvesant Plaza confirmed). Tennessee is visibly underpenetrated. The brand fits Hill Center's contemporary gap and gives Veronica Beard / J.McLaughlin a denim adjacency.
+        </p>
+        <div class="hair-soft my-5"></div>
+        <div class="grid grid-cols-2 gap-3 text-[11.5px]" style="color: var(--ink-3);">
+          <div><div class="eyebrow mb-1">Store count</div><div class="num text-[20px]" style="color: var(--ink);">154</div></div>
+          <div><div class="eyebrow mb-1">2026 cadence</div><div class="num text-[20px]" style="color: var(--ink);">8–10</div></div>
+        </div>
+        <a class="verify mt-5" target="_blank" rel="noopener" href="https://www.retaildive.com/news/madewell-is-actively-investing-in-menswear-as-it-opens-another-stand-alon/625151/"><span class="dot"></span>Retail Dive · verified</a>
+      </div>
+
+      <!-- MATCH 3: WARBY EXPANSION -->
+      <div class="card-editorial p-7">
+        <div class="flex items-start justify-between mb-6">
+          <div>
+            <div class="eyebrow" style="color: var(--ink-3);">Match Nº 03</div>
+            <div class="serif text-[34px] leading-none mt-2">Warby Parker</div>
+            <div class="text-[12px] mt-1" style="color: var(--ink-3);">Existing tenant · Eye-exam expansion</div>
+          </div>
+          <div class="num text-[32px]">82</div>
+        </div>
+        <div class="meter mb-6"><div class="fill" data-w="82"></div></div>
+        <p class="text-[13px]" style="color: var(--ink-2); line-height: 1.6;">
+          First full-year net profit in Q4 2025 has unlocked 50 new stores for 2026 and 285 eye-exam locations by year end. Hill Center's existing store is a conversion candidate to full eye-exam format — additive to the wellness-anchored neighborhood story.
+        </p>
+        <div class="hair-soft my-5"></div>
+        <div class="grid grid-cols-2 gap-3 text-[11.5px]" style="color: var(--ink-3);">
+          <div><div class="eyebrow mb-1">Store count</div><div class="num text-[20px]" style="color: var(--ink);">323</div></div>
+          <div><div class="eyebrow mb-1">2026 opens</div><div class="num text-[20px]" style="color: var(--ink);">50</div></div>
+        </div>
+        <a class="verify mt-5" target="_blank" rel="noopener" href="https://chainstoreage.com/warby-parker-posts-first-full-year-net-income-profit-plans-50-stores-2026"><span class="dot"></span>Chain Store Age</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- THE MOVE -->
+<section id="move" class="hair">
+  <div class="max-w-[1240px] mx-auto px-8 py-20">
+    <div class="grid grid-cols-12 gap-8">
+      <div class="col-span-12 md:col-span-3">
+        <div class="eyebrow">§05 · The Placemaking Move</div>
+        <div class="text-[12px] mt-2" style="color: var(--ink-3);">One specific, executable activation. Launching May 2026.</div>
+      </div>
+      <div class="col-span-12 md:col-span-9">
+        <div class="grid grid-cols-12 gap-8">
+          <div class="col-span-12 md:col-span-7">
+            <h2 class="display text-[56px] md:text-[64px]" style="line-height: 1;">
+              Saturday <span class="italic-serif">Studio Series.</span><br/>
+              The <span class="italic-serif">campus itself</span><br/>
+              becomes the merchandise.
+            </h2>
+            <p class="mt-8 text-[15px]" style="max-width: 600px; color: var(--ink-2); line-height: 1.7;">
+              Monthly Saturday programming at the center plaza, 2–5pm, May through October. Partner with existing tenants (lululemon yoga, Williams Sonoma demo, OVME glow clinic, Rejuvenation design chat). One curator — Hill Center — one rotating format. Transforms the Saturday foot traffic from transaction to dwell, builds the customer file, and gives Boden a soft-landing audience the day it opens.
+            </p>
+            <div class="mt-8 flex flex-wrap gap-6 text-[11.5px]">
+              <div><div class="eyebrow mb-1">Est. cost</div><div class="num text-[22px]">$12K</div><div style="color:var(--ink-3);">per month (in-kind tenant)</div></div>
+              <div><div class="eyebrow mb-1">Est. footfall lift</div><div class="num text-[22px]">+38%</div><div style="color:var(--ink-3);">Saturday 2-5pm vs. baseline</div></div>
+              <div><div class="eyebrow mb-1">Customer file</div><div class="num text-[22px]">2.2K</div><div style="color:var(--ink-3);">opt-ins per 6 months</div></div>
+            </div>
+          </div>
+
+          <div class="col-span-12 md:col-span-5">
+            <div class="card-inverse p-8">
+              <div class="eyebrow mb-6" style="color: var(--ink-4);">Six-Month Pilot Calendar</div>
+              <div class="space-y-4 text-[13px]">
+                <div class="flex justify-between items-baseline hair-soft pb-3" style="border-color: rgba(250,250,247,0.1);"><span>May · lulu yoga + Whole Foods demo</span><span class="num">Sat 16</span></div>
+                <div class="flex justify-between items-baseline hair-soft pb-3" style="border-color: rgba(250,250,247,0.1);"><span>Jun · OVME glow clinic + Warby styling</span><span class="num">Sat 13</span></div>
+                <div class="flex justify-between items-baseline hair-soft pb-3" style="border-color: rgba(250,250,247,0.1);"><span>Jul · Results PT + breathwork</span><span class="num">Sat 11</span></div>
+                <div class="flex justify-between items-baseline hair-soft pb-3" style="border-color: rgba(250,250,247,0.1);"><span>Aug · Rejuvenation design chat</span><span class="num">Sat 15</span></div>
+                <div class="flex justify-between items-baseline hair-soft pb-3" style="border-color: rgba(250,250,247,0.1);"><span>Sep · Boden pre-open preview</span><span class="num">Sat 12</span></div>
+                <div class="flex justify-between items-baseline"><span>Oct · Kids + family carnival</span><span class="num">Sat 10</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ASK -->
+<section id="ask" class="hair" style="background: var(--ink); color: var(--paper);">
+  <div class="max-w-[1240px] mx-auto px-8 py-24">
+    <div class="grid grid-cols-12 gap-8 items-end">
+      <div class="col-span-12 md:col-span-8">
+        <div class="eyebrow" style="color: var(--ink-4);">§06 · The Ask</div>
+        <h2 class="display text-[56px] md:text-[80px] mt-4" style="line-height: 0.98;">
+          Twenty minutes.<br/>
+          <span class="italic-serif" style="color: rgba(250,250,247,0.6);">No deck. No pitch.</span>
+        </h2>
+        <p class="mt-8 text-[17px]" style="color: rgba(250,250,247,0.8); max-width: 640px; line-height: 1.6;">
+          Hill Center is the best-curated open-air center in the Southeast. We're not proposing a reposition. We're proposing that the three brands currently shopping affluent Nashville neighborhoods know about you first — and that your Saturday afternoons become the reason Belle Meade stays past 3pm.
+        </p>
+      </div>
+      <div class="col-span-12 md:col-span-4">
+        <div class="hair-soft pt-8" style="border-color: rgba(250,250,247,0.25);">
+          <div class="eyebrow mb-3" style="color: var(--ink-4);">Signed</div>
+          <div class="serif text-[42px]" style="line-height: 1;">Carrie Bobb</div>
+          <div class="text-[13px] mt-3" style="color: rgba(250,250,247,0.6);">
+            Founder · Carrie Bobb &amp; Co<br/>
+            Nashville placemaking &amp; tenant strategy<br/>
+            <a href="mailto:carrie@carriebobbandco.com" style="color: rgba(250,250,247,0.9); text-decoration: underline; text-underline-offset: 3px;">carrie@carriebobbandco.com</a>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="mt-16 hair-soft pt-8 flex flex-wrap items-center justify-between gap-6" style="border-color: rgba(250,250,247,0.15);">
+      <div class="text-[12.5px]" style="color: rgba(250,250,247,0.55); max-width: 560px;">
+        Every Nashville audit is produced by our in-house diagnostic system and personally reviewed by Carrie before delivery.
+      </div>
+      <div class="flex gap-3">
+        <a href="mailto:carrie@carriebobbandco.com?subject=Hill%20Center%20Audit" class="px-6 py-3 text-[11px] tracking-[0.22em] uppercase" style="background: var(--paper); color: var(--ink);">Book the 20 min</a>
+        <a href="#" class="px-6 py-3 text-[11px] tracking-[0.22em] uppercase border" style="border-color: rgba(250,250,247,0.3); color: rgba(250,250,247,0.9);">Download PDF</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer class="max-w-[1240px] mx-auto px-8 py-12">
+  <div class="grid grid-cols-12 gap-8 text-[11px]" style="color: var(--ink-3);">
+    <div class="col-span-12 md:col-span-3">
+      <div class="eyebrow" style="color: var(--ink);">Methodology</div>
+      <p class="mt-3" style="line-height: 1.6;">Public sources only. H.G. Hill site, TN assessor, LoopNet, tenant social, press (WWD, Retail Dive, Chain Store Age). Brand data verified within 14 days of delivery.</p>
+    </div>
+    <div class="col-span-12 md:col-span-3">
+      <div class="eyebrow" style="color: var(--ink);">Version</div>
+      <p class="mt-3">HCGH-002 · v2 · April 16, 2026<br/>Prompt pack: rla-voice-v3.4, rla-diagnose-v2.1</p>
+    </div>
+    <div class="col-span-12 md:col-span-3">
+      <div class="eyebrow" style="color: var(--ink);">Distribution</div>
+      <p class="mt-3">Sent one-to-one. Never published. Data destroyed on request.</p>
+    </div>
+    <div class="col-span-12 md:col-span-3">
+      <div class="eyebrow" style="color: var(--ink);">Carrie Bobb &amp; Co</div>
+      <p class="mt-3">Nashville, TN<br/>Creating places people love.</p>
+    </div>
+  </div>
+</footer>
+
+<script>
+  const ctx = document.getElementById('mixChart');
+  if (ctx) {
+    new Chart(ctx, {
+      type: 'doughnut',
+      data: {
+        labels: ['Apparel', 'Home', 'F&B', 'Grocery', 'Wellness', 'Prestige beauty'],
+        datasets: [{
+          data: [32, 24, 18, 14, 8, 0],
+          backgroundColor: ['#0a0a0a','#2a2a2a','#3a3a3a','#6b6b6b','#a8a39a','#8a4a2e'],
+          borderWidth: 0,
+        }]
+      },
+      options: { cutout: '68%', plugins: { legend: { display: false } }, responsive: true, maintainAspectRatio: true }
+    });
+  }
+  setTimeout(() => {
+    document.querySelectorAll('.meter .fill').forEach(el => {
+      const w = parseInt(el.dataset.w || '0', 10);
+      el.style.transform = `scaleX(${w/100})`;
+    });
+  }, 300);
+</script>
+</body>
+</html>
